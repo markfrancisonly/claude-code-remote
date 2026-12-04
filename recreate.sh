@@ -30,10 +30,27 @@ hub_image() {
   printf '%s' "${img:-markfrancisonly/claude-code-remote:local}"
 }
 
+# Validate before removing a stale sibling or starting any container. Validate
+# again in the sibling in case the config changes during the handoff delay.
+( cd "${stack_dir}" && docker compose config -q )
+
+sibling_status="$(docker inspect claude-recreate --format '{{.State.Status}}' 2>/dev/null || true)"
+case "${sibling_status}" in
+  ''|exited|dead) ;;
+  *)
+    echo "Cannot recreate Claude: claude-recreate is ${sibling_status}; let it finish and inspect docker logs claude-recreate." >&2
+    exit 1
+    ;;
+esac
+
 if in_container; then
   image="$(hub_image)"
   echo "Recreating Claude at ${stack_dir}; Claude sessions will be interrupted."
   echo "Saved history remains; eligible sessions can reconnect after startup."
+  if [[ -n "${sibling_status}" ]]; then
+    # Without --force Docker also protects a job that restarted after inspect.
+    docker rm claude-recreate >/dev/null
+  fi
   docker run -d --rm \
     --name claude-recreate \
     -v /var/run/docker.sock:/var/run/docker.sock \
@@ -41,7 +58,7 @@ if in_container; then
     -w "${stack_dir}" \
     --entrypoint bash \
     "${image}" \
-    -c "sleep 2 && docker compose up -d --remove-orphans" >/dev/null
+    -c "sleep 2 && docker compose config -q && docker compose up -d --remove-orphans" >/dev/null
   echo "Sibling launched (claude-recreate)."
 else
   ( cd "${stack_dir}" && docker compose up -d --remove-orphans )

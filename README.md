@@ -209,6 +209,19 @@ container is replaced. Local history is preserved; eligible remote sessions
 can reconnect through the CLI's native recovery described above. The helper
 reads Claude's stack path from its Compose labels, falling back to its own
 directory, so invoking it from another container targets the Claude stack.
+The helper validates Compose before making changes and again in the sibling
+before deployment. An existing active `claude-recreate` job causes a clear
+failure; a stopped sibling can be removed without force. It never interrupts
+an earlier recreate job.
+
+Compose inputs are provider-prefixed so an invoking shell cannot override
+Claude's settings. When upgrading an older `.env`, rename `TZ` to `CLAUDE_TZ`,
+`NETWORK_PROBE_URL` to `CLAUDE_NETWORK_PROBE_URL`, and
+`RECONNECT_BACKOFF_MIN` / `RECONNECT_BACKOFF_MAX` to
+`CLAUDE_RECONNECT_BACKOFF_MIN` / `CLAUDE_RECONNECT_BACKOFF_MAX`, preserving
+their values. The old unprefixed inputs are ignored; the supervisor's internal
+environment names are unchanged. Validate with `docker compose config -q`
+before the next approved recreation.
 
 ## Operations cheat-sheet
 
