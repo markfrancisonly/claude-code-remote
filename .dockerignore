@@ -1,5 +1,6 @@
-# never send credentials or runtime state to the build
-data/
-.env
-NOTES.local.md
-.git/
+# Only image inputs enter the build context; never auth, overrides or Git history.
+*
+!Dockerfile
+!entrypoint.sh
+!healthcheck.sh
+!claude-login.sh

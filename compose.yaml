@@ -26,7 +26,7 @@ services:
 
     environment:
       HOME: /root
-      TZ: ${TZ:-UTC}
+      TZ: ${CLAUDE_TZ:-UTC}
       DOCKER_HOST: unix:///var/run/docker.sock
       WORKSPACE_DIR: /docker
 
@@ -62,10 +62,11 @@ services:
       # 0 = keep running the old version until the next natural restart.
       CLAUDE_UPDATE_RESTART: ${CLAUDE_UPDATE_RESTART:-1}
       # URL probed (any HTTP response counts) before (re)connecting.
-      NETWORK_PROBE_URL: ${NETWORK_PROBE_URL:-https://api.anthropic.com}
+      # Namespaced inputs prevent an invoking shell's environment overriding .env.
+      NETWORK_PROBE_URL: ${CLAUDE_NETWORK_PROBE_URL:-https://api.anthropic.com}
       # Reconnect backoff bounds, seconds.
-      RECONNECT_BACKOFF_MIN: ${RECONNECT_BACKOFF_MIN:-5}
-      RECONNECT_BACKOFF_MAX: ${RECONNECT_BACKOFF_MAX:-180}
+      RECONNECT_BACKOFF_MIN: ${CLAUDE_RECONNECT_BACKOFF_MIN:-5}
+      RECONNECT_BACKOFF_MAX: ${CLAUDE_RECONNECT_BACKOFF_MAX:-180}
       # Proactively restart every N hours to bound silent
       # "bridge dead but process alive" states. 0 = disabled.
       CLAUDE_RECYCLE_HOURS: ${CLAUDE_RECYCLE_HOURS:-0}
