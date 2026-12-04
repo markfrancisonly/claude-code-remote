@@ -14,7 +14,7 @@ python3 - "${stack_dir}/recreate.sh" "${work}/fallback" "${hub}" <<'PYTEST'
 from pathlib import Path
 import sys
 source = Path(sys.argv[1]).read_text()
-function = 'in_container' if sys.argv[3] == 'claude' else 'in_self'
+function = 'in_self'
 probes = [line for line in source.splitlines() if line.startswith(function + '()')]
 assert len(probes) == 1
 for mode, status in [('container', 0), ('host', 1)]:
@@ -93,7 +93,7 @@ else:
     assert stack + ':' + stack in args, args
     assert '/srv/other-stack' not in repr(args), args
     assert hub + '-image:test' in args, args
-    assert ('--rm' in args) == (hub == 'claude'), args
+    assert '--rm' not in args, args
     assert args[args.index('--name') + 1] == hub + '-recreate', args
     if mode == 'stale':
         assert [c['args'] for c in mutations[:-1]] == [['rm', hub + '-recreate']], mutations

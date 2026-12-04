@@ -34,6 +34,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       python3-venv \
       ripgrep \
       rsync \
+      sqlite3 \
       tree \
       util-linux \
       zsh \

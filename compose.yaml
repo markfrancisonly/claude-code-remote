@@ -60,7 +60,7 @@ services:
       CLAUDE_UPDATE_INTERVAL_HOURS: ${CLAUDE_UPDATE_INTERVAL_HOURS:-12}
       # 1 = restart the remote-control process right after an update lands,
       # 0 = keep running the old version until the next natural restart.
-      CLAUDE_UPDATE_RESTART: ${CLAUDE_UPDATE_RESTART:-1}
+      CLAUDE_UPDATE_RESTART: ${CLAUDE_UPDATE_RESTART:-0}
       # URL probed (any HTTP response counts) before (re)connecting.
       # Namespaced inputs prevent an invoking shell's environment overriding .env.
       NETWORK_PROBE_URL: ${CLAUDE_NETWORK_PROBE_URL:-https://api.anthropic.com}

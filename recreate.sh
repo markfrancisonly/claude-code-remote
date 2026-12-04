@@ -21,7 +21,7 @@ if [[ "${stack_dir}" != /* || ! -r "${stack_dir}/compose.yaml" ]]; then
   exit 1
 fi
 
-in_container() { [[ -f /.dockerenv ]]; }
+in_self() { [[ -f /.dockerenv && "$(cat /etc/hostname 2>/dev/null)" == "$(docker inspect claude --format '{{.Config.Hostname}}' 2>/dev/null)" ]]; }
 
 hub_image() {
   local img
@@ -43,7 +43,7 @@ case "${sibling_status}" in
     ;;
 esac
 
-if in_container; then
+if in_self; then
   image="$(hub_image)"
   echo "Recreating Claude at ${stack_dir}; Claude sessions will be interrupted."
   echo "Saved history remains; eligible sessions can reconnect after startup."
@@ -51,7 +51,7 @@ if in_container; then
     # Without --force Docker also protects a job that restarted after inspect.
     docker rm claude-recreate >/dev/null
   fi
-  docker run -d --rm \
+  docker run -d \
     --name claude-recreate \
     -v /var/run/docker.sock:/var/run/docker.sock \
     -v "${stack_dir}:${stack_dir}" \
@@ -59,7 +59,8 @@ if in_container; then
     --entrypoint bash \
     "${image}" \
     -c "sleep 2 && docker compose config -q && docker compose up -d --remove-orphans" >/dev/null
-  echo "Sibling launched (claude-recreate)."
+  echo "Sibling launched (claude-recreate). If the stack does not come back:"
+  echo "  docker logs claude-recreate"
 else
   ( cd "${stack_dir}" && docker compose up -d --remove-orphans )
 fi
