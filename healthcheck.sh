@@ -26,7 +26,7 @@ state="$(cat "${STATE_FILE}" 2>/dev/null || true)"
 case "${state}" in
   running)
     pid="$(cat "${PID_FILE}" 2>/dev/null || true)"
-    if [[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null; then
+    if [[ -n "${pid}" ]] && [[ -r "/proc/${pid}/stat" ]] && [[ "$(awk '{print $3}' "/proc/${pid}/stat" 2>/dev/null)" != "Z" ]]; then
       echo "running (pid ${pid})"
       exit 0
     fi
