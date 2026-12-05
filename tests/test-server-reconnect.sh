@@ -13,6 +13,53 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# Exercise the real isolated first-boot helper under errexit. All inputs and
+# outputs are fixtures; do not repurpose HOME or source the full entrypoint.
+sed -n '/^include_persisted_ssh_config() {$/,/^}$/p' "${stack_dir}/entrypoint.sh" > "${work}/ssh-helper.sh"
+[[ -s "${work}/ssh-helper.sh" ]]
+if grep -q '\${HOME}' "${work}/ssh-helper.sh"; then
+  echo 'Refusing test: SSH helper accesses native HOME instead of explicit fixture paths.' >&2
+  exit 1
+fi
+source "${work}/ssh-helper.sh"
+include_persisted_ssh_config "${work}/absent-source" "${work}/unused-ssh"
+[[ ! -e "${work}/unused-ssh" ]]
+mkdir -p "${work}/persisted-ssh"
+printf 'Host fixture\n  HostName fixture.invalid\n' > "${work}/persisted-ssh/config"
+cp "${work}/persisted-ssh/config" "${work}/persisted.before"
+bash -Eeuo pipefail -c '
+  source "$1"
+  include_persisted_ssh_config "$2" "$3"
+  printf reached > "$4"
+' fixture "${work}/ssh-helper.sh" "${work}/persisted-ssh/config" "${work}/fresh-ssh" "${work}/startup-continued"
+[[ "$(cat "${work}/startup-continued")" == reached ]]
+printf 'Include %s\n' "${work}/persisted-ssh/config" > "${work}/expected-ssh"
+cmp "${work}/expected-ssh" "${work}/fresh-ssh/config"
+[[ "$(stat -c %a "${work}/fresh-ssh/config")" == 600 ]]
+before_config="$(stat -c '%d:%i:%Y' "${work}/fresh-ssh/config")"
+include_persisted_ssh_config "${work}/persisted-ssh/config" "${work}/fresh-ssh"
+[[ "$(stat -c '%d:%i:%Y' "${work}/fresh-ssh/config")" == "${before_config}" ]]
+cmp "${work}/expected-ssh" "${work}/fresh-ssh/config"
+mkdir -p "${work}/existing-ssh"
+printf '# Keep original bytes, including no final newline\nHost existing\n  User fixture' > "${work}/existing.before"
+cp "${work}/existing.before" "${work}/existing-ssh/config"
+{ printf 'Include %s\n' "${work}/persisted-ssh/config"; cat "${work}/existing.before"; } > "${work}/expected-existing"
+include_persisted_ssh_config "${work}/persisted-ssh/config" "${work}/existing-ssh"
+cmp "${work}/expected-existing" "${work}/existing-ssh/config"
+include_persisted_ssh_config "${work}/persisted-ssh/config" "${work}/existing-ssh"
+cmp "${work}/expected-existing" "${work}/existing-ssh/config"
+cmp "${work}/persisted.before" "${work}/persisted-ssh/config"
+# A real read failure must not be disguised as the missing-config first boot.
+mkdir -p "${work}/invalid-ssh/config"
+printf retained > "${work}/invalid-ssh/config/marker"
+if include_persisted_ssh_config "${work}/persisted-ssh/config" "${work}/invalid-ssh" 2> "${work}/expected-read-error"; then
+  echo 'SSH helper incorrectly accepted an unreadable existing config.' >&2
+  exit 1
+fi
+[[ "$(cat "${work}/invalid-ssh/config/marker")" == retained ]]
+[[ -z "$(find "${work}/invalid-ssh" -maxdepth 1 -name 'config.*' -print -quit)" ]]
+printf 'PASS: SSH Include setup survives first boot, preserves existing bytes, and is idempotent\n'
+
 # Extract only supervision; first-boot setup would access real state.
 sed -n '/^CLAUDE_PID=""$/,$p' "${stack_dir}/entrypoint.sh" > "${work}/supervisor.sh"
 [[ -s "${work}/supervisor.sh" ]]
