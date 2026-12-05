@@ -500,6 +500,29 @@ seed_settings_defaults() {
   rm -f "${merged}"
 }
 
+# The persisted source survives image replacement; the destination may be new.
+# Explicit paths also allow first-boot coverage without accessing native HOME.
+include_persisted_ssh_config() {
+  local source_file="$1" destination_dir="$2" temporary
+  [[ -f "${source_file}" ]] || return 0
+  if grep -Fqx "Include ${source_file}" "${destination_dir}/config" 2>/dev/null; then
+    return 0
+  fi
+  mkdir -p "${destination_dir}" || return 1
+  temporary="$(mktemp "${destination_dir}/config.XXXXXX")" || return 1
+  if ! { printf 'Include %s\n' "${source_file}" &&
+         if [[ -e "${destination_dir}/config" || -L "${destination_dir}/config" ]]; then
+           cat "${destination_dir}/config"
+         fi; } > "${temporary}"; then
+    rm -f "${temporary}"
+    return 1
+  fi
+  if ! chmod 600 "${temporary}" || ! mv "${temporary}" "${destination_dir}/config"; then
+    rm -f "${temporary}"
+    return 1
+  fi
+}
+
 # ---------------------------------------------------------------------------
 # One-time setup
 # ---------------------------------------------------------------------------
@@ -519,6 +542,9 @@ if [[ -n "${DEPLOY_KEY_B64:-}" ]]; then
   printf '%s' "${DEPLOY_KEY_B64}" | base64 -d > "${HOME}/.ssh/id_ed25519"
   chmod 600 "${HOME}/.ssh/id_ed25519"
 fi
+
+# ~/.ssh is rebuilt with each container; SSH settings and keys meant to last live in the persisted ~/.claude/ssh.
+include_persisted_ssh_config "${HOME}/.claude/ssh/config" "${HOME}/.ssh"
 
 [[ -n "${GIT_USER_NAME:-}" ]] && git config --global user.name "${GIT_USER_NAME}"
 [[ -n "${GIT_USER_EMAIL:-}" ]] && git config --global user.email "${GIT_USER_EMAIL}"
