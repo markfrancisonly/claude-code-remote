@@ -10,6 +10,16 @@
 # On the host it just runs compose directly.
 set -euo pipefail
 
+# Native session idleness and operator approval are separate prerequisites.
+compose_args=()
+if (( $# )); then
+  if (( $# != 1 )) || [[ "$1" != --force-recreate ]]; then
+    echo "Usage: ${0##*/} [--force-recreate]" >&2
+    exit 2
+  fi
+  compose_args=(--force-recreate)
+fi
+
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # Use Claude's own Compose metadata, never a caller container's environment.
 stack_dir="$(docker inspect claude --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' 2>/dev/null || true)"
@@ -58,9 +68,9 @@ if in_self; then
     -w "${stack_dir}" \
     --entrypoint bash \
     "${image}" \
-    -c "sleep 2 && docker compose config -q && docker compose up -d --remove-orphans" >/dev/null
+    -c 'sleep 2 && docker compose config -q && docker compose up -d --remove-orphans "$@"' bash "${compose_args[@]}" >/dev/null
   echo "Sibling launched (claude-recreate). If the stack does not come back:"
   echo "  docker logs claude-recreate"
 else
-  ( cd "${stack_dir}" && docker compose up -d --remove-orphans )
+  ( cd "${stack_dir}" && docker compose up -d --remove-orphans "${compose_args[@]}" )
 fi
