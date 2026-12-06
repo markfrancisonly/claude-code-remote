@@ -68,13 +68,16 @@ export -f docker sleep
 
 run_case() {
   : > "${TEST_RECREATE_CAPTURE}"
-  bash "${work}/fallback/$1.sh" > "${work}/output" 2>&1
+  local mode="$1"
+  shift
+  bash "${work}/fallback/${mode}.sh" "$@" > "${work}/output" 2>&1
 }
 check_calls() {
-  python3 - "${TEST_RECREATE_CAPTURE}" "${hub}" "$1" "${2:-${expected_stack}}" <<'PYTEST'
+  python3 - "${TEST_RECREATE_CAPTURE}" "${hub}" "$1" "${2:-${expected_stack}}" "${3:-}" <<'PYTEST'
 from pathlib import Path
 import json, sys
-path, hub, mode, stack = sys.argv[1:]
+path, hub, mode, stack, force = sys.argv[1:]
+expected_up = ['compose', 'up', '-d', '--remove-orphans', *([force] if force else [])]
 calls = [json.loads(line) for line in Path(path).read_text().splitlines()]
 mutations = [c for c in calls if c['args'][0] in ('run', 'rm') or c['args'][:2] == ['compose', 'up']]
 if mode == 'blocked':
@@ -84,7 +87,7 @@ validation = next(i for i, c in enumerate(calls) if c['args'] == ['compose', 'co
 assert calls[validation]['cwd'] == stack, calls
 assert all(i > validation for i, c in enumerate(calls) if c in mutations), calls
 if mode == 'host':
-    assert [c['args'] for c in mutations] == [['compose', 'up', '-d', '--remove-orphans']], mutations
+    assert [c['args'] for c in mutations] == [expected_up], mutations
     assert mutations[0]['cwd'] == stack, mutations
 else:
     args = mutations[-1]['args']
@@ -100,6 +103,7 @@ else:
     else:
         assert len(mutations) == 1, mutations
     Path(path + '.sibling').write_text(args[args.index('-c') + 1])
+    Path(path + '.handoff').write_text(json.dumps({'cwd': stack, 'args': args[args.index('-c'):]}))
 PYTEST
 }
 
@@ -110,8 +114,40 @@ run_case host
 check_calls host
 printf 'PASS: direct host execution validates the authoritative stack first\n'
 
+
+for force in '' --force-recreate; do
+  flags=()
+  if [[ -n "$force" ]]; then flags=("$force"); fi
+  for mode in host container; do
+  run_case "$mode" "${flags[@]}"
+  check_calls "$mode" "${expected_stack}" "$force"
+  if [[ "$mode" == container ]]; then
+    : > "${TEST_RECREATE_CAPTURE}"
+    python3 - "${TEST_RECREATE_CAPTURE}.handoff" <<'PYTEST'
+import json, subprocess, sys
+saved = json.load(open(sys.argv[1]))
+raise SystemExit(subprocess.run(['bash', *saved['args']], cwd=saved['cwd']).returncode)
+PYTEST
+    check_calls host "${expected_stack}" "$force"
+  fi
+  done
+done
+printf 'PASS: default and force modes reach direct Compose and the executed sibling command\n'
+
+for mode in host container; do
+  for args in '--unknown' '--help' '--force-recreate extra' '--force-recreate --force-recreate'; do
+    read -r -a bad_args <<< "$args"
+    if run_case "$mode" "${bad_args[@]}"; then echo 'Expected unknown arguments to fail' >&2; exit 1; fi
+    [[ ! -s "${TEST_RECREATE_CAPTURE}" ]]
+    grep -q 'Usage:' "${work}/output"
+  done
+done
+printf 'PASS: unknown or repeated arguments fail before Docker is called\n'
+
 TEST_RECREATE_STATUS=exited TEST_RECREATE_INVALID=1
 if run_case container; then echo 'Expected invalid Compose to fail' >&2; exit 1; fi
+check_calls blocked
+if run_case container --force-recreate; then echo 'Expected invalid Compose to block forced recreation' >&2; exit 1; fi
 check_calls blocked
 TEST_RECREATE_INVALID=0
 printf 'PASS: invalid Compose cannot remove a sibling or deploy\n'
@@ -119,6 +155,8 @@ printf 'PASS: invalid Compose cannot remove a sibling or deploy\n'
 for TEST_RECREATE_STATUS in created running paused restarting removing; do
   for mode in host container; do
     if run_case "${mode}"; then echo 'Expected active sibling to block recreation' >&2; exit 1; fi
+    check_calls blocked
+    if run_case "${mode}" --force-recreate; then echo 'Expected active sibling to block forced recreation' >&2; exit 1; fi
     check_calls blocked
     grep -q "${hub}-recreate is ${TEST_RECREATE_STATUS}" "${work}/output"
   done
