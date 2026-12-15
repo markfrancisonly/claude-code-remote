@@ -5,3 +5,5 @@ data/
 NOTES.local.md
 # host-only settings (e.g. building this checkout locally), merged by compose
 compose.override.yaml
+__pycache__/
+*.pyc
