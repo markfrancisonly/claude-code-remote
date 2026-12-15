@@ -5,6 +5,7 @@ name: Build
 # - stable tags publish semver tags and update `latest`
 #   (v1.2.3 -> latest, 1.2.3, 1.2, 1, sha-*); prereleases do not update latest
 # - pull requests run the checks and BUILD the image (nothing is pushed)
+# - a weekly run rebuilds `latest` with fresh base-image security updates
 # Both architectures are built and smoke-tested on native runners before
 # their digests are combined into the published multi-platform tags.
 # Images go to GitHub's own registry (GHCR) with the built-in GITHUB_TOKEN.
@@ -43,6 +44,9 @@ jobs:
         run: |
           for f in *.sh tests/*.sh; do bash -n "$f"; done
           python3 -m py_compile revive-sessions.py
+
+      - name: Validate Compose file
+        run: docker compose --env-file .env.example -f compose.yaml config -q
 
       - name: Run tests
         run: |
