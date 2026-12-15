@@ -185,10 +185,10 @@ and tags without a `platform` override. A 64-bit OS is required; 32-bit ARM
 (`arm/v7`) is not supported.
 
 The GHCR package must be **Public** so these pulls work without a GitHub
-login. After the first publication, the maintainer must select **Public**
-under **Package settings → Change visibility**; a public repository does
-not make its container package public automatically. See
-[GitHub's package visibility instructions](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-your-personal-account).
+login. A package first published from a public repository normally comes up
+Public; one that already existed keeps its own visibility. If yours is
+Private, select **Public** under **Package settings → Change visibility** (see
+[GitHub's package visibility instructions](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility#configuring-visibility-of-packages-for-your-personal-account)).
 CI checks anonymous access to the published manifest and fails if the image
 cannot be pulled publicly. After changing visibility, rerun the failed job.
 
