@@ -212,10 +212,25 @@ jobs:
             sources+=("$IMAGE@$digest")
           done
           tags=()
+          latest=
           while IFS= read -r tag; do
-            tags+=(--tag "$tag")
+            if [[ "$tag" == "$IMAGE:latest" ]]; then
+              latest=$tag
+            else
+              tags+=(--tag "$tag")
+            fi
           done <<< "$IMAGE_TAGS"
-          docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          if (( ${#tags[@]} )); then
+            docker buildx imagetools create "${tags[@]}" "${sources[@]}"
+          fi
+          # GitHub shows one tag of the newest package version in its pull
+          # command. The annotation gives `latest` its own version, published
+          # last, so that command says `latest` and not `sha-*`.
+          if [[ -n "$latest" ]]; then
+            docker buildx imagetools create --tag "$latest" \
+              --annotation 'index:org.opencontainers.image.ref.name=latest' \
+              "${sources[@]}"
+          fi
 
       - name: Inspect published image
         env:
