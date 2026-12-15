@@ -160,8 +160,9 @@ Claude's settings. When upgrading an older `.env`, rename `TZ` to `CLAUDE_TZ`,
 `RECONNECT_BACKOFF_MIN` / `RECONNECT_BACKOFF_MAX` to
 `CLAUDE_RECONNECT_BACKOFF_MIN` / `CLAUDE_RECONNECT_BACKOFF_MAX`, preserving
 their values. The old unprefixed inputs are ignored; the supervisor's internal
-environment names are unchanged. Validate with `docker compose config -q`
-before the next approved recreation.
+environment names are unchanged. `CLAUDE_UPDATE_RESTART` now defaults to `0`;
+set it to `1` to keep restarting the CLI automatically after an update.
+Validate with `docker compose config -q` before the next approved recreation.
 
 ## Operations cheat-sheet
 
