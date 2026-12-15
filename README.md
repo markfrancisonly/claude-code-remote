@@ -103,66 +103,6 @@ The healthcheck reports process/state health, including reconnecting,
 crash-looping and login-required; it does not prove that every app
 conversation is reachable.
 
-## Multi-project architecture
-
-All work happens as **sessions on the single hub**, which runs
-`claude remote-control` in server mode with `--capacity` concurrent sessions.
-"New session" in the mobile app / claude.ai/code opens another session in the
-workspace directory; the stack pins Claude's spawn mode to `same-dir` so the
-remote-control process starts non-interactively. Every subdirectory can be
-its own git repo (`git safe.directory` is pre-trusted globally). Use
-`/add-dir` to pull more directories into a session. Per-project context lives
-in each repo's `CLAUDE.md` (auto-loaded when files there are touched).
-
-*(Design rule if a sibling container ever shares `data/claude`: every
-`claude remote-control` process MUST have a unique working directory —
-session crash-resume is bucketed by cwd, and two processes on one cwd adopt
-each other's sessions. A single shared credentials file across processes is
-the supported multi-login pattern; separate logins rotate each other's
-refresh tokens.)*
-
-## docker-mcp: considered, not baked in
-
-Claude inside this container already has the full `docker` CLI + compose
-against the mounted socket — strictly more capable than MCP tool wrappers
-around the same socket, and Remote Control already gives the mobile/Desktop
-apps full access to it. A docker MCP server would only add value to let
-Claude Desktop manage the host *without* a remote-control session, at the
-cost of exposing and authenticating another network service. If ever wanted,
-it's a config-level addition (`claude mcp add` / an MCP gateway container),
-not an architecture change.
-
-## Session history & retention
-
-Transcripts live in `./data/claude/projects/<cwd-bucket>/`, on the host,
-and survive container recreation and image rebuilds. They preserve local
-conversation history separately from the CLI's native remote reconnect
-record. Keeping them longer does not extend the remote reconnect window.
-
-The CLI prunes them after `cleanupPeriodDays`, which upstream defaults to 30.
-First boot therefore seeds `settings.json` with
-`CLAUDE_TRANSCRIPT_RETENTION_DAYS` (default 3650). It only ever *adds* the key
-— set it yourself and the entrypoint leaves your value alone; set the variable
-to `0` and it won't touch `settings.json` at all.
-
-## Auto-update
-
-Two mechanisms, both persisted so they survive recreation:
-
-1. The native CLI self-updates in the background (default behavior).
-2. The supervisor checks every `CLAUDE_UPDATE_INTERVAL_HOURS` (default 12),
-   runs `claude update`, and — because a running process keeps its old
-   version — compares the on-disk version to the *launched* version and
-   restarts when they differ if `CLAUDE_UPDATE_RESTART=1`. With `0`, the new
-   version takes effect on the next natural restart.
-
-The image itself is just a stable toolbox (docker CLI, git, python, node…);
-update it occasionally with:
-
-```bash
-docker compose pull && docker compose up -d
-```
-
 ## The image
 
 CI publishes the image to the GitHub Container Registry for **linux/amd64**
@@ -248,6 +188,55 @@ can be archived server-side after ~10–20 min without real messages; archived
 sessions reappear on the next message or reattach. Old disconnected sessions
 may accumulate at claude.ai/code — archive them in the UI.
 
+## Multi-project architecture
+
+All work happens as **sessions on the single hub**, which runs
+`claude remote-control` in server mode with `--capacity` concurrent sessions.
+"New session" in the mobile app / claude.ai/code opens another session in the
+workspace directory; the stack pins Claude's spawn mode to `same-dir` so the
+remote-control process starts non-interactively. Every subdirectory can be
+its own git repo (`git safe.directory` is pre-trusted globally). Use
+`/add-dir` to pull more directories into a session. Per-project context lives
+in each repo's `CLAUDE.md` (auto-loaded when files there are touched).
+
+*(Design rule if a sibling container ever shares `data/claude`: every
+`claude remote-control` process MUST have a unique working directory —
+session crash-resume is bucketed by cwd, and two processes on one cwd adopt
+each other's sessions. A single shared credentials file across processes is
+the supported multi-login pattern; separate logins rotate each other's
+refresh tokens.)*
+
+## Session history & retention
+
+Transcripts live in `./data/claude/projects/<cwd-bucket>/`, on the host,
+and survive container recreation and image rebuilds. They preserve local
+conversation history separately from the CLI's native remote reconnect
+record. Keeping them longer does not extend the remote reconnect window.
+
+The CLI prunes them after `cleanupPeriodDays`, which upstream defaults to 30.
+First boot therefore seeds `settings.json` with
+`CLAUDE_TRANSCRIPT_RETENTION_DAYS` (default 3650). It only ever *adds* the key
+— set it yourself and the entrypoint leaves your value alone; set the variable
+to `0` and it won't touch `settings.json` at all.
+
+## Auto-update
+
+Two mechanisms, both persisted so they survive recreation:
+
+1. The native CLI self-updates in the background (default behavior).
+2. The supervisor checks every `CLAUDE_UPDATE_INTERVAL_HOURS` (default 12),
+   runs `claude update`, and — because a running process keeps its old
+   version — compares the on-disk version to the *launched* version and
+   restarts when they differ if `CLAUDE_UPDATE_RESTART=1`. With `0`, the new
+   version takes effect on the next natural restart.
+
+The image itself is just a stable toolbox (docker CLI, git, python, node…);
+update it occasionally with:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
 ## revive-sessions.py
 
 A session is "wedged" when its worker died dirty (e.g. a host reboot severed
@@ -259,6 +248,24 @@ shutdowns revive on their own. Run inside the container — `plan` first, since
 `cleanup --yes` deletes originals server-side. Sessions stranded on an
 environment that no longer exists (they show "Remote environment
 unavailable") need `--from-env <env id>` on `plan` and `run`.
+
+## docker-mcp: considered, not baked in
+
+Claude inside this container already has the full `docker` CLI + compose
+against the mounted socket — strictly more capable than MCP tool wrappers
+around the same socket, and Remote Control already gives the mobile/Desktop
+apps full access to it. A docker MCP server would only add value to let
+Claude Desktop manage the host *without* a remote-control session, at the
+cost of exposing and authenticating another network service. If ever wanted,
+it's a config-level addition (`claude mcp add` / an MCP gateway container),
+not an architecture change.
+
+## Official references
+
+- [Remote Control](https://code.claude.com/docs/en/remote-control)
+- [Setup](https://code.claude.com/docs/en/setup) and [authentication](https://code.claude.com/docs/en/authentication)
+- [CLI reference](https://code.claude.com/docs/en/cli-reference)
+- [Claude Code releases](https://github.com/anthropics/claude-code/releases)
 
 ## Contributing
 
