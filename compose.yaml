@@ -16,6 +16,7 @@ services:
     stdin_open: true
     tty: true
     stop_grace_period: 45s
+    pids_limit: 8192
 
     # Run as root by design. This is a Docker management agent: Claude drives
     # the host Docker daemon via the mounted socket, manages containers that
