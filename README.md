@@ -174,7 +174,7 @@ script checks, regression tests and both architecture smoke tests pass:
 
 | Tag | Points at |
 |---|---|
-| `latest` | the newest build of `main` or of a stable release |
+| `latest` | the newest build of `main` or of a stable release; rebuilt weekly with fresh base layers |
 | `sha-<commit>` | one exact commit; it never moves |
 | `1.2.3`, `1.2`, `1` | the release tag `v1.2.3` |
 

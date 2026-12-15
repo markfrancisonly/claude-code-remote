@@ -23,6 +23,9 @@ on:
       - .github/workflows/build.yml
   pull_request:
     branches: [main]
+  # Weekly rebuild of latest with fresh base layers (no new sha tag).
+  schedule:
+    - cron: "17 5 * * 1"
   workflow_dispatch:
 
 jobs:
@@ -79,7 +82,7 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-            type=sha
+            type=sha,enable=${{ github.event_name != 'schedule' }}
 
       - name: Build smoke-test image
         uses: docker/build-push-action@v7
@@ -89,6 +92,9 @@ jobs:
           load: true
           tags: claude-code-remote:smoke
           labels: ${{ steps.meta.outputs.labels }}
+          # Scheduled runs pull the base image and skip the cache so apt updates land.
+          pull: ${{ github.event_name == 'schedule' }}
+          no-cache: ${{ github.event_name == 'schedule' }}
           cache-from: type=gha,scope=image-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=image-${{ matrix.arch }}
 
@@ -180,7 +186,7 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-            type=sha
+            type=sha,enable=${{ github.event_name != 'schedule' }}
 
       - name: Login to GHCR
         uses: docker/login-action@v4
